@@ -24,14 +24,14 @@ using Microsoft::WRL::ComPtr;
 
 // Parametri ottici e fisici della lente Liquid Glass (valori predefiniti scelti dall'utente nel laboratorio).
 struct Ottica {
-    float spessore = 87.0f;       // spessore virtuale della lente (px a 100% DPI)
-    float bezel = 15.0f;          // larghezza della corona curva ai bordi (px a 100% DPI)
-    float ior = 1.85f;            // indice di rifrazione (legge di Snell)
-    float dispersione = 0.053f;   // separazione cromatica prismatica R/B sui bordi curvi
-    float speculare = 0.49f;      // intensita' del riflesso speculare sulle normali SDF
-    float ombraInterna = 0.22f;   // scurimento morbido di spessore vicino al bordo
-    float ombraEsterna = 0.26f;   // ombra portata morbida all'esterno della sagoma
-    float viscosita = 1.60f;      // morbidezza/elasticita' del collo a clessidra e del filo a goccia
+    float spessore = 94.0f;       // spessore virtuale della lente Prism Aurora (px a 100% DPI)
+    float bezel = 17.5f;          // larghezza della corona curva ai bordi (px a 100% DPI)
+    float ior = 1.92f;            // indice di rifrazione cristallino (legge di Snell)
+    float dispersione = 0.082f;   // separazione cromatica prismatica R/B sui bordi curvi
+    float speculare = 0.64f;      // intensita' del riflesso speculare + caustica sulle normali SDF
+    float ombraInterna = 0.24f;   // scurimento morbido di spessore vicino al bordo
+    float ombraEsterna = 0.30f;   // ombra portata morbida all'esterno della sagoma
+    float viscosita = 1.72f;      // morbidezza/elasticita' del collo a clessidra e del filo a goccia
 };
 
 // Descrizione geometrica completa di un fotogramma (in coordinate locali 0..W, 0..H della finestra del vetro).
@@ -574,34 +574,41 @@ PSOut psMain(VSOut i) {
         float bC = campionaSfondo(p - grad * dispB, blurQui * 0.65).b;
         colRefr = float3(rC, gC, bC);
 
-        // Leggera saturazione ottica come nel filtro di archisvaze
+        // Saturazione ottica cristallina OryvexOS Prism Aurora
         float lum = dot(colRefr, float3(0.2126, 0.7152, 0.0722));
-        colRefr = saturate(lerp(float3(lum, lum, lum), colRefr, 1.22));
+        colRefr = saturate(lerp(float3(lum, lum, lum), colRefr, 1.30));
 
         // Nel dock reale (uSoloShader == 0) la corona rifrattiva sfuma sul BackdropBrush vivo di DWM al centro;
         // nel laboratorio standalone (uSoloShader == 1) copre l'intera forma.
-        pesoLente = (uSoloShader > 0.5) ? 1.0 : (1.0 - smoothstep(0.45, 0.98, t));
+        pesoLente = (uSoloShader > 0.5) ? 1.0 : (1.0 - smoothstep(0.42, 0.98, t));
     }
 
     // 2) Ombra interna morbida di spessore lungo il contorno
-    float fasciaInt = 1.0 - smoothstep(0.0, bezel * 0.62, distDalBordo);
-    float aOmbraInt = saturate(fasciaInt * uOmbraInt * 0.45);
+    float fasciaInt = 1.0 - smoothstep(0.0, bezel * 0.65, distDalBordo);
+    float aOmbraInt = saturate(fasciaInt * uOmbraInt * 0.46);
 
-    // 3) Riflesso speculare direzionale + riflesso incidente sul bordo superiore (segue anche la clessidra e la goccia!)
-    float2 dirLuce1 = normalize(float2(-0.38, -0.925));
-    float2 dirLuce2 = normalize(float2( 0.45,  0.89));
+    // 3) Riflesso speculare direzionale + caustica ottica interna + Fresnel prismatico Prism Aurora
+    float2 dirLuce1 = normalize(float2(-0.42, -0.907));
+    float2 dirLuce2 = normalize(float2( 0.48,  0.877));
     float dotAlto = saturate(dot(grad, dirLuce1));
-    float dotControluce = saturate(dot(grad, dirLuce2)) * 0.45;
-    float rimCaduta = 1.0 - smoothstep(0.0, bezel * 0.46, distDalBordo);
-    float specCurva = pow(saturate(dotAlto + dotControluce) * rimCaduta, 1.35) * uSpeculare;
+    float dotControluce = saturate(dot(grad, dirLuce2)) * 0.52;
+    float rimCaduta = 1.0 - smoothstep(0.0, bezel * 0.52, distDalBordo);
+    float specCurva = pow(saturate(dotAlto + dotControluce) * rimCaduta, 1.28) * uSpeculare;
 
-    // Filo luminoso sottile di Fresnel proprio lungo il labbro del vetro (uLuceBordo delle Impostazioni di OryvexOS)
-    float filo = (1.0 - smoothstep(0.0, 1.8 * uDpi, distDalBordo));
-    float luceCima = filo * uLuceBordo * lerp(0.36, 0.95, saturate(-grad.y));
+    // Caustica interna secondaria nella curva della lente (anello luminoso sub-superficiale)
+    float caustica = smoothstep(0.16, 0.34, t) * (1.0 - smoothstep(0.34, 0.58, t)) * (0.35 + 0.65 * dotAlto) * uSpeculare * 0.28;
 
-    // Leggera iridescenza fredda/calda sul riflesso speculare
-    float3 colSpec = lerp(float3(0.94, 0.97, 1.0), float3(1.0, 0.98, 0.95), dotAlto);
-    float aSpec = saturate(specCurva * 0.78 + luceCima * 0.85);
+    // Filo luminoso sottile di Fresnel proprio lungo il labbro del vetro
+    float filo = (1.0 - smoothstep(0.0, 1.85 * uDpi, distDalBordo));
+    float luceCima = filo * uLuceBordo * lerp(0.42, 1.0, saturate(-grad.y * 0.65 + 0.35));
+
+    // Iridescenza angolare Prism Aurora (ciano elettrico -> cristallo -> riflesso viola-indaco)
+    float fase = 0.5 + 0.5 * sin(atan2(grad.y, grad.x) * 2.0 + 0.75);
+    float3 auroraCyan = float3(0.42, 0.88, 1.00);
+    float3 auroraViolet = float3(0.70, 0.62, 1.00);
+    float3 colAurora = lerp(auroraCyan, auroraViolet, fase);
+    float3 colSpec = lerp(colAurora, float3(0.97, 0.99, 1.00), saturate(dotAlto * 0.72 + 0.18));
+    float aSpec = saturate(specCurva * 0.82 + caustica + luceCima * 0.90);
 
     // Catena Porter-Duff esatta in alpha premoltiplicato sopra il BackdropBrush di DWM
     float3 c = colRefr * pesoLente;

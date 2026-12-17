@@ -20,8 +20,8 @@ namespace impostazioni {
 struct ScalaCursore {
     int min, max, passo, predefinito;
 };
-inline constexpr ScalaCursore SFOCATURA{0, 40, 1, 22}, OPACITA_TINTA{8, 90, 1, 30};
-inline constexpr ScalaCursore SATURAZIONE{50, 200, 5, 120}, BORDO{0, 100, 5, 60};
+inline constexpr ScalaCursore SFOCATURA{0, 40, 1, 24}, OPACITA_TINTA{8, 90, 1, 28};
+inline constexpr ScalaCursore SATURAZIONE{50, 200, 5, 130}, BORDO{0, 100, 5, 72};
 inline constexpr ScalaCursore ICONE{32, 64, 2, 42}, DISTANZA{2, 24, 2, 6};
 
 struct Valori {
@@ -35,7 +35,7 @@ struct Valori {
     bool genio = true;            // riduzione e ripristino animati (con il genio o con la caduta, vedi riduzione)
     int riduzione = 0;            // 0 genio (la finestra si deforma), 1 caduta nel dock (riquadro che cade dietro le icone)
     int angoli = 0;               // angoli di dock, notch, pannelli e finestre di OryvexOS: 0 arrotondati, 1 poco, 2 squadrati (raggio.h)
-    int stileMenu = 0;            // menu (tasto destro, dock...): 0 classica, 1 goccia, 2 capsule, 3 isola (menu.h, menu::stile)
+    int stileMenu = 3;            // menu (tasto destro, dock...): 0 classica, 1 goccia, 2 capsule, 3 isola (menu.h, menu::stile)
     int stileAnteprime = 2;       // anteprime sul dock: 0 classiche, 1 piedistallo, 2 ventaglio (di serie), 3 elenco (anteprime.h)
     bool chiusura = true;         // finestre che si rimpiccioliscono e svaniscono quando si chiudono
     bool apertura = true;         // finestre aperte fuori dal dock (Start, ricerca...) che crescono dal centro
@@ -146,7 +146,7 @@ inline void carica() {
     v.apertura = leggiDword(L"Apertura", 1); v.onda = leggiDword(L"OndaRicerca", 1);
     v.riduzione = leggiDword(L"Riduzione", 0) == 1 ? 1 : 0;
     { const DWORD a = leggiDword(L"Angoli", 0); v.angoli = a <= 2 ? (int)a : 0; }
-    { const DWORD a = leggiDword(L"StileMenu", 0); v.stileMenu = a <= 3 ? (int)a : 0; }
+    { const DWORD a = leggiDword(L"StileMenu", 3); v.stileMenu = a <= 3 ? (int)a : 3; }
     { const DWORD a = leggiDword(L"StileAnteprime", 2); v.stileAnteprime = a <= 3 ? (int)a : 2; }
     v.volume = leggiDword(L"Volume", 1); v.angolo = leggiDword(L"AngoloPanoramica", 1); v.winTab = leggiDword(L"WinTab", 1);
     v.ridotteAltTab = leggiDword(L"PanoramicaRidotte", 1);

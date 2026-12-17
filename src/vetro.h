@@ -219,8 +219,10 @@ public:
                 pen->SetColor(oryvex::tokens::glassBorder(scuro, std::min(1.0f, velo)));
                 rt->DrawRoundedRectangle({{half, half, (float)W - half, (float)H - half}, r, r}, pen, stroke);
                 pen->SetColor(oryvex::tokens::glassTopSpecular(scuro, std::min(1.0f, velo)));
-                const float inset = std::min(r * 0.7f, (float)W * 0.25f);
-                rt->DrawLine({inset, half}, {(float)W - inset, half}, pen, stroke);
+                const float inset = std::min(r * 0.65f, (float)W * 0.24f);
+                rt->DrawLine({inset, half}, {(float)W - inset, half}, pen, stroke * 1.15f);
+                pen->SetColor(oryvex::tokens::glassBottomRim(scuro, std::min(1.0f, velo)));
+                rt->DrawLine({inset, (float)H - half}, {(float)W - inset, (float)H - half}, pen, stroke);
             }
         }
         return true;
@@ -424,6 +426,6 @@ template <class T> LRESULT CALLBACK procedura(HWND h, UINT m, WPARAM w, LPARAM l
 // curve fisiche OryvexOS (in/out + molla normalizzata senza scatto finale)
 inline double uscita(double x) { return oryvex::motion::easeOutIn(x); }
 inline double entrata(double x) { return oryvex::motion::easeInOutExit(x); }
-inline double molla(double x) { return oryvex::motion::springNormalized(x, 0.72, 13.5); }
+inline double molla(double x) { return oryvex::motion::springNormalized(x, 0.66, 15.2); }
 
 }  // namespace vetro

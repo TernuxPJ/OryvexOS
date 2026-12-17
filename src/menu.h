@@ -46,7 +46,7 @@ inline void (*registro)(const char*) = nullptr;
 // 3 isola. Gli ultimi tre riprendono il vetro liquido del dock: finestra a pixel trasparenti (UpdateLayeredWindow) con
 // lo sfondo sotto il menu sfocato da OryvexOS, ombra, bordo di luce, riflesso che segue il mouse, pillola blu che
 // scivola tra le voci e apertura a molla. Lo stile 0 non passa da nessuna di queste parti
-inline int stile = 0;
+inline int stile = 3;
 // Fascia del dock a riposo su quello schermo (dal bordo dello schermo al lato interno del dock, lunga quanto il bordo;
 // vuota se li' non c'e' o resta giu'): il dock non riserva spazio (la zona di lavoro arriva fino al bordo), e un menu
 // lungo aperto dal centro di controllo finiva in parte sotto il dock, con le ultime voci non cliccabili ("Ferma il
@@ -627,7 +627,7 @@ private:
     // (il pulsante si allarga attorno al suo centro: il mouse resta sopra di lui, niente avanti e indietro)
     bool aggiornaBarra(float dt) {
         bool moto = false;
-        const float d = dpi, k = 1 - std::exp(-dt * 16);
+        const float d = dpi, k = 1 - std::exp(-dt * 21);
         for (size_t i = 0; i < voci.size(); i++) {
             if (!voci[i].pulsante) continue;
             const float meta = ((int)i == sopra && etichetta[i] > 0) ? (46 * d + etichetta[i]) : 34 * d;
@@ -658,14 +658,14 @@ private:
             if (pVista) pAlfa = std::min(pAlfa, 0.35f);
             pTop = tt; pBot = tb; vTop = vBot = 0; pPezzo = pezzoDi[g]; pVista = true;
         }
-        pAlfa = std::min(1.0f, pAlfa + dt * 12);
+        pAlfa = std::min(1.0f, pAlfa + dt * 15);
         const bool giu = tt + tb > pTop + pBot;
-        const float wT = giu ? 18.0f : 28.0f, wB = giu ? 28.0f : 18.0f;
+        const float wT = giu ? 22.0f : 34.0f, wB = giu ? 34.0f : 22.0f;
         const int passi = std::max(1, (int)std::ceil(dt / 0.004f));   // (passi di 4 ms al massimo: molle stabili)
         for (int n = 0; n < passi; n++) {
             const float h = dt / (float)passi;
-            vTop += (wT * wT * (tt - pTop) - 2 * 0.75f * wT * vTop) * h; pTop += vTop * h;
-            vBot += (wB * wB * (tb - pBot) - 2 * 0.75f * wB * vBot) * h; pBot += vBot * h;
+            vTop += (wT * wT * (tt - pTop) - 2 * 0.71f * wT * vTop) * h; pTop += vTop * h;
+            vBot += (wB * wB * (tb - pBot) - 2 * 0.71f * wB * vBot) * h; pBot += vBot * h;
         }
         const bool ferma = std::fabs(tt - pTop) < 0.3f && std::fabs(tb - pBot) < 0.3f && std::fabs(vTop) < 4 && std::fabs(vBot) < 4;
         if (ferma) { pTop = tt; pBot = tb; vTop = vBot = 0; }
@@ -804,9 +804,11 @@ private:
             rt->DrawLine({r.left + 10 * d, c}, {r.right - 10 * d, c}, pen, 1.0f);
             return;
         }
-        if (evid && st == 2) {   // capsule: la voce sotto il mouse si gonfia appena
+        if (evid && !v.titolo && !v.disattivata) {   // micro-elevazione cinetica + scivolamento orizzontale OryvexOS
             D2D1::Matrix3x2F t; rt->GetTransform(&t);
-            rt->SetTransform(D2D1::Matrix3x2F::Scale(1.035f, 1.035f, {(r.left + r.right) / 2, (r.top + r.bottom) / 2}) * t);
+            const float sc = (st == 2) ? 1.032f : 1.016f;
+            const float nudgeX = 2.2f * d;
+            rt->SetTransform(D2D1::Matrix3x2F::Translation(nudgeX, 0) * D2D1::Matrix3x2F::Scale(sc, sc, {(r.left + r.right) / 2, (r.top + r.bottom) / 2}) * t);
         }
         D2D1_COLOR_F c = evid ? bianco : ink;
         if (v.disattivata && !v.titolo) c.a *= 0.4f;
@@ -874,12 +876,13 @@ private:
             const D2D1_RECT_F ri = {rett[i].left, rett[i].top - scorri, rett[i].right, rett[i].bottom - scorri};
             if (ri.bottom < top || ri.top > bot) continue;
             float ki = 1;
-            if (!(voci[i].pulsante && p.barra)) {   // cascata: le voci arrivano una dopo l'altra, scendendo di poco
-                const double ti = tp - 0.07 - std::min(ordineV[i], 14) * 0.014;
-                ki = ti <= 0 ? 0.0f : (float)(1 - std::pow(1 - std::min(1.0, ti / 0.24), 3));
+            if (!(voci[i].pulsante && p.barra)) {   // cascata cinetica OryvexOS: arrivo rapido ed elastico
+                ki = oryvex::motion::staggerProgress(tp, ordineV[i], 0.042, 0.011, 0.19);
             }
             if (ki <= 0) continue;
-            rt->SetTransform(D2D1::Matrix3x2F::Translation(0, -5 * d * (1 - ki)) * M);
+            const float itemScale = 0.97f + 0.03f * ki;
+            rt->SetTransform(D2D1::Matrix3x2F::Scale(itemScale, itemScale, {(ri.left + ri.right) / 2, (ri.top + ri.bottom) / 2})
+                             * D2D1::Matrix3x2F::Translation(0, -6.5f * d * (1 - ki)) * M);
             voceVetro(i, ri, ki, ink, p.barra);
         }
         rt->SetTransform(M);
@@ -919,7 +922,7 @@ private:
         tUltimo = adesso; ridisegna = false;
         mPill = aggiornaPillola(dt);
         mBarra = !pezzi.empty() && pezzi[0].barra && aggiornaBarra(dt);
-        const double kc = tChiudi > 0 ? std::min(1.0, (adesso - tChiudi) / 0.17) : 0.0;   // chiusura
+        const double kc = tChiudi > 0 ? std::min(1.0, (adesso - tChiudi) / 0.135) : 0.0;  // chiusura cinetica
         const float ec = (float)(1 - std::pow(1 - kc, 3)), ox = (float)(x0 - vx), oy = (float)(cy - vy);
         const D2D1::Matrix3x2F aFinestra = D2D1::Matrix3x2F::Translation(ox, oy)
                                            * D2D1::Matrix3x2F::Scale(1 - 0.07f * ec, 1 - 0.07f * ec, {ox + W / 2.0f, oy + H / 2.0f});
@@ -953,7 +956,7 @@ private:
                 if (PtInRect(&pr, c)) { const POINT s = padre->aCorpo(c); padre->mouse = s; padre->cambiaSopra(padre->voceIn(s.x, s.y)); }
                 for (Menu* q = padre; q; q = q->padre) if (q->st && (q->inMoto() || q->ridisegna) && ora() - q->tUltimo >= 0.007) q->disegna();
             }
-            if (ora() - tChiudi >= 0.17) break;
+            if (ora() - tChiudi >= 0.135) break;
             if (animazioni()) passoAnimazioni(); else if (!ritmo::aspettaVBlank(MonitorFromWindow(fin, MONITOR_DEFAULTTONEAREST))) Sleep(6);
         }
         ShowWindow(fin, SW_HIDE);

@@ -1,7 +1,7 @@
-// Vetro liquido disegnato da OryvexOS (stili nuovi dei menu, menu.h, e delle anteprime, vetrina.h): lo sfondo sotto
-// la finestra copiato e sfocato, un velo chiaro o scuro, l'ombra morbida, il bordo di luce, il riflesso che segue il
-// mouse e la pillola blu. Le finestre che lo usano sono a pixel trasparenti (UpdateLayeredWindow con una DIB): il
-// vetro di DWM non fa angoli piu' larghi di ~8 px ne' pezzi staccati, e non si anima a molla.
+// Vetro liquido "Prism Aurora" di OryvexOS (stili dei menu, menu.h, e delle anteprime, vetrina.h):
+// sfondo catturato e sfocato con saturazione ottica cristallina, velo ossidiana-zaffiro / perla,
+// ombra morbida profonda, doppio bordo iridescente ciano-viola, riflesso radiale che segue il mouse
+// e pillola aurora diagonale animata a molla cinetica.
 #pragma once
 #ifndef WIN32_LEAN_AND_MEAN
 #define WIN32_LEAN_AND_MEAN
@@ -25,24 +25,23 @@ inline double ora() {
     LARGE_INTEGER q; QueryPerformanceCounter(&q);
     return (double)q.QuadPart * invFreq;
 }
-// orologio delle animazioni di menu e anteprime: scorre un po' piu' in fretta di quello vero, cosi' aperture,
-// chiusure, cascate e molle accelerano tutte insieme e restano in proporzione (l'utente le voleva un poco piu' rapide)
-inline constexpr double VELOCITA = 1.15;
+// Orologio cinetico OryvexOS: aperture, chiusure, cascate e molle rapide e fluide
+inline constexpr double VELOCITA = 1.24;
 inline double tempo() { return ora() * VELOCITA; }
 
-// molla normalizzata OryvexOS: morbido rimbalzo organico senza discontinuità finale
+// Molla cinetica normalizzata OryvexOS: scatto istantaneo + rimbalzo liquido organico senza scatto finale
 inline double molla(double t) {
     if (t <= 0) return 0;
-    if (t >= 0.72) return 1;
-    return oryvex::motion::springNormalized(t / 0.72, 0.68, 12.8);
+    if (t >= 0.66) return 1;
+    return oryvex::motion::springNormalized(t / 0.66, 0.64, 15.0);
 }
 // la stessa molla stirata su una durata (s)
-inline double mollaIn(double t, double durata) { return durata > 0 ? molla(t * 0.54 / durata) : 1.0; }
+inline double mollaIn(double t, double durata) { return durata > 0 ? molla(t * 0.50 / durata) : 1.0; }
 inline double esce(double k) { return oryvex::motion::easeOutIn(k); }
 inline double esceRapido(double k) { return oryvex::motion::easeInOutExit(k); }
 
 // Sfondo copiato dallo schermo (r) prima che la finestra compaia, rimpicciolito di 4, sfocato (tre passate di media
-// mobile: quasi una gaussiana di ~18 px) e piu' saturo, come il backdrop-filter del disegno. lum: quanto e' chiaro
+// mobile: quasi una gaussiana di ~20 px) e arricchito cromaticamente per il vetro ottico Prism Aurora.
 struct Sfondo { std::vector<uint32_t> px; int w = 0, h = 0; float lum = 0.5f; RECT r{}; };
 inline bool cattura(const RECT& r, Sfondo& s) {
     s.px.clear(); s.w = s.h = 0; s.r = r;
@@ -65,7 +64,7 @@ inline bool cattura(const RECT& r, Sfondo& s) {
     }
     ReleaseDC(nullptr, sc);
     if (ok) {
-        constexpr int F = 4, R = 4;
+        constexpr int F = 4, R = 5;
         const int sw = (w + F - 1) / F, sh = (h + F - 1) / F;
         std::vector<float> c((size_t)sw * sh * 3), t2(c.size());
         const uint8_t* src = (const uint8_t*)px;
@@ -77,9 +76,8 @@ inline bool cattura(const RECT& r, Sfondo& s) {
                     a0 += q[0]; a1 += q[1]; a2 += q[2]; n++;
                 }
             float* o = &c[((size_t)y * sw + x) * 3];
-            o[0] = a0 / (float)n; o[1] = a1 / (float)n; o[2] = a2 / (float)n;   // (n >= 1: x < sw, y < sh)
+            o[0] = a0 / (float)n; o[1] = a1 / (float)n; o[2] = a2 / (float)n;
         }
-        // media mobile su 2R+1 pixel, in orizzontale o in verticale; ai bordi si ripete l'ultimo pixel
         auto passata = [&](const std::vector<float>& a, std::vector<float>& o, bool orizz) {
             const int L = orizz ? sw : sh, N = orizz ? sh : sw;
             for (int j = 0; j < N; j++) {
@@ -101,7 +99,7 @@ inline bool cattura(const RECT& r, Sfondo& s) {
             const float bb = c[i * 3], g = c[i * 3 + 1], rr = c[i * 3 + 2];
             const float l = 0.0722f * bb + 0.7152f * g + 0.2126f * rr;
             lum += l;
-            auto sat = [l](float v) { return (uint32_t)std::clamp(l + (v - l) * 1.6f, 0.0f, 255.0f); };
+            auto sat = [l](float v) { return (uint32_t)std::clamp(l + (v - l) * 1.72f, 0.0f, 255.0f); };
             s.px[i] = 0xFF000000u | (sat(rr) << 16) | (sat(g) << 8) | sat(bb);
         }
         s.lum = (float)(lum / ((double)s.px.size() * 255.0));
@@ -112,22 +110,21 @@ inline bool cattura(const RECT& r, Sfondo& s) {
     return ok;
 }
 
-// Pennelli del vetro di una finestra (fatti col suo render target) e il disegno di un pezzo di vetro
+// Pennelli del vetro Prism Aurora di una finestra e disegno di un pezzo di vetro liquido
 struct Vetro {
     ID2D1SolidColorBrush* pen = nullptr;          // (di chi usa Vetro: non lo libera)
     ID2D1Bitmap* sfondo = nullptr; ID2D1BitmapBrush* pVetro = nullptr;
-    ID2D1LinearGradientBrush *pBordo = nullptr, *pPill = nullptr; ID2D1RadialGradientBrush* pLuce = nullptr;
+    ID2D1LinearGradientBrush *pBordo = nullptr, *pPill = nullptr, *pSheen = nullptr;
+    ID2D1RadialGradientBrush* pLuce = nullptr;
     RECT rSfondo{}; int sfW = 0, sfH = 0;
     POINT finestra{};       // angolo della finestra sullo schermo (lo sfondo sfocato resta fermo sullo schermo)
     float velo = 0.3f, dpi = 1;
     bool scuro = false;
 
     void libera() {
-        for (IUnknown* o : std::initializer_list<IUnknown*>{pVetro, sfondo, pBordo, pPill, pLuce}) if (o) o->Release();
-        pVetro = nullptr; sfondo = nullptr; pBordo = nullptr; pPill = nullptr; pLuce = nullptr;
+        for (IUnknown* o : std::initializer_list<IUnknown*>{pVetro, sfondo, pBordo, pPill, pSheen, pLuce}) if (o) o->Release();
+        pVetro = nullptr; sfondo = nullptr; pBordo = nullptr; pPill = nullptr; pSheen = nullptr; pLuce = nullptr;
     }
-    // sfondo nuovo (o nessuno: velo quasi pieno, un vetro opaco ma leggibile). Il velo dipende da quanto e' chiaro lo
-    // sfondo: sopra uno sfondo scuro un velo chiaro leggero lascerebbe il testo nero illeggibile, e viceversa
     void mettiSfondo(ID2D1RenderTarget* rt, const Sfondo* s) {
         if (pVetro) { pVetro->Release(); pVetro = nullptr; }
         if (sfondo) { sfondo->Release(); sfondo = nullptr; }
@@ -138,9 +135,9 @@ struct Vetro {
                                                                                   D2D1_BITMAP_INTERPOLATION_MODE_LINEAR), &pVetro);
             rSfondo = s->r; sfW = s->w; sfH = s->h;
         }
-        if (!pVetro) velo = 0.92f;
-        else velo = scuro ? std::clamp(0.34f + (s->lum - 0.35f) * 0.8f, 0.34f, 0.75f)
-                          : std::clamp(0.24f + (0.75f - s->lum) * 0.8f, 0.24f, 0.72f);
+        if (!pVetro) velo = 0.90f;
+        else velo = scuro ? std::clamp(0.38f + (s->lum - 0.35f) * 0.76f, 0.38f, 0.76f)
+                          : std::clamp(0.28f + (0.75f - s->lum) * 0.75f, 0.28f, 0.72f);
     }
     bool crea(ID2D1RenderTarget* rt, ID2D1SolidColorBrush* p, bool sc, float d) {
         libera();
@@ -150,51 +147,69 @@ struct Vetro {
             rt->CreateGradientStopCollection(s.begin(), (UINT32)s.size(), &g);
             return g;
         };
-        if (ID2D1GradientStopCollection* g = sfumatura({{0, D2D1::ColorF(1, 1, 1, scuro ? 0.45f : 0.85f)}, {0.32f, D2D1::ColorF(1, 1, 1, scuro ? 0.06f : 0.08f)},
-                                                        {0.62f, D2D1::ColorF(1, 1, 1, 0)}, {1, D2D1::ColorF(1, 1, 1, scuro ? 0.22f : 0.4f)}})) {
+        // Bordo prismatico Prism Aurora (ciano-ghiaccio -> cristallo -> riflesso viola-indaco)
+        if (ID2D1GradientStopCollection* g = sfumatura({
+                {0.00f, scuro ? D2D1::ColorF(0.45f, 0.88f, 1.00f, 0.62f) : D2D1::ColorF(1.00f, 1.00f, 1.00f, 0.95f)},
+                {0.26f, scuro ? D2D1::ColorF(0.86f, 0.94f, 1.00f, 0.18f) : D2D1::ColorF(0.82f, 0.92f, 1.00f, 0.30f)},
+                {0.58f, scuro ? D2D1::ColorF(0.55f, 0.50f, 1.00f, 0.08f) : D2D1::ColorF(0.65f, 0.75f, 1.00f, 0.12f)},
+                {1.00f, scuro ? D2D1::ColorF(0.62f, 0.55f, 1.00f, 0.38f) : D2D1::ColorF(1.00f, 1.00f, 1.00f, 0.58f)}
+            })) {
             rt->CreateLinearGradientBrush(D2D1::LinearGradientBrushProperties({0, 0}, {0, 1}), g, &pBordo); g->Release();
         }
-        if (ID2D1GradientStopCollection* g = sfumatura({{0, oryvex::tokens::accent(scuro, 0.96f)}, {1, oryvex::tokens::accentSecondary(scuro, 0.96f)}})) {
-            rt->CreateLinearGradientBrush(D2D1::LinearGradientBrushProperties({0, 0}, {0, 1}), g, &pPill); g->Release();
+        // Pillola aurora diagonale OryvexOS (ciano elettrico -> viola-indaco)
+        if (ID2D1GradientStopCollection* g = sfumatura({
+                {0.00f, oryvex::tokens::accent(scuro, 0.95f)},
+                {1.00f, oryvex::tokens::accentSecondary(scuro, 0.95f)}
+            })) {
+            rt->CreateLinearGradientBrush(D2D1::LinearGradientBrushProperties({0, 0}, {1, 1}), g, &pPill); g->Release();
         }
-        if (ID2D1GradientStopCollection* g = sfumatura({{0, D2D1::ColorF(1, 1, 1, scuro ? 0.12f : 0.22f)}, {1, D2D1::ColorF(1, 1, 1, 0)}})) {
-            rt->CreateRadialGradientBrush(D2D1::RadialGradientBrushProperties({0, 0}, {0, 0}, 180 * d, 180 * d), g, &pLuce); g->Release();
+        // Sottile riflesso ambientale dall'alto verso il basso per dare profondita' di lente curva
+        if (ID2D1GradientStopCollection* g = sfumatura({
+                {0.00f, scuro ? D2D1::ColorF(0.55f, 0.85f, 1.00f, 0.10f) : D2D1::ColorF(1.00f, 1.00f, 1.00f, 0.28f)},
+                {0.35f, scuro ? D2D1::ColorF(0.20f, 0.40f, 0.70f, 0.02f) : D2D1::ColorF(1.00f, 1.00f, 1.00f, 0.04f)},
+                {1.00f, scuro ? D2D1::ColorF(0.35f, 0.28f, 0.85f, 0.06f) : D2D1::ColorF(0.75f, 0.85f, 1.00f, 0.08f)}
+            })) {
+            rt->CreateLinearGradientBrush(D2D1::LinearGradientBrushProperties({0, 0}, {0, 1}), g, &pSheen); g->Release();
         }
-        return pen && pBordo && pPill && pLuce;
+        // Riflesso radiale luminoso che segue il cursore con leggera tinta aurora
+        if (ID2D1GradientStopCollection* g = sfumatura({
+                {0.00f, scuro ? D2D1::ColorF(0.45f, 0.86f, 1.00f, 0.16f) : D2D1::ColorF(1.00f, 1.00f, 1.00f, 0.30f)},
+                {0.48f, scuro ? D2D1::ColorF(0.58f, 0.56f, 1.00f, 0.055f) : D2D1::ColorF(0.85f, 0.94f, 1.00f, 0.10f)},
+                {1.00f, D2D1::ColorF(1, 1, 1, 0)}
+            })) {
+            rt->CreateRadialGradientBrush(D2D1::RadialGradientBrushProperties({0, 0}, {0, 0}, 230 * d, 230 * d), g, &pLuce); g->Release();
+        }
+        return pen && pBordo && pPill && pSheen && pLuce;
     }
 
-    // Ombra morbida sotto la forma (box-shadow 0 16 28 -12 circa): strati concentrici, dal piu' largo, con l'alfa di
-    // ognuno scelta perche' la somma segua il profilo di una gaussiana (con strati uguali si vedevano i gradini)
+    // Ombra morbida gaussiana profonda sotto la forma
     void ombra(ID2D1RenderTarget* rt, const D2D1_RECT_F& r, float rg, float forza = 1) const {
-        constexpr int N = 20;
-        const float d = dpi, sigma = 13 * d, giu = std::min(16 * d, (r.bottom - r.top) * 0.35f), spread = -12 * d;
-        const float picco = (scuro ? 0.5f : 0.34f) * forza;
+        constexpr int N = 22;
+        const float d = dpi, sigma = 14.5f * d, giu = std::min(18 * d, (r.bottom - r.top) * 0.38f), spread = -11 * d;
+        const float picco = (scuro ? 0.58f : 0.36f) * forza;
         const float e0 = -2.2f * sigma, passo = 4.7f * sigma / N;
-        auto profilo = [&](float s) { return picco * 0.5f * std::erfc(s / (sigma * 1.41421356f)); };   // alfa a distanza s dal bordo
-        // un punto nella fascia j e' coperto dagli strati j..N-1 (quelli piu' larghi): 1 - a_j = P_j / P_(j+1)
+        auto profilo = [&](float s) { return picco * 0.5f * std::erfc(s / (sigma * 1.41421356f)); };
         float dopo = 1, a[N];
         for (int j = N - 1; j >= 0; j--) {
             const float pj = 1 - profilo(e0 + passo * ((float)j - 0.5f));
             a[j] = std::clamp(1 - pj / dopo, 0.0f, 1.0f);
             dopo = pj;
         }
-        for (int j = N - 1; j >= 0; j--) {   // (prima il piu' largo)
+        for (int j = N - 1; j >= 0; j--) {
             const float e = spread + e0 + passo * (float)j;
             const D2D1_RECT_F o = {r.left - e, r.top - e + giu, r.right + e, r.bottom + e + giu};
             if (o.right - o.left < 2 || o.bottom - o.top < 2 || a[j] <= 0.002f) continue;
             const float ro = std::max(0.0f, std::min(rg + e, std::min(o.right - o.left, o.bottom - o.top) / 2));
-            pen->SetColor(D2D1::ColorF(0, 0, 0, a[j]));
+            pen->SetColor(D2D1::ColorF(0.01f, 0.02f, 0.06f, a[j]));
             rt->FillRoundedRectangle({o, ro, ro}, pen);
         }
     }
 
-    // Un pezzo di vetro (forma, nelle coordinate di adesso del render target, che ha gia' la trasformazione M):
-    // ombra, sfondo sfocato fermo sullo schermo, velo, riflesso attorno a luce (se luceSi) e bordo di luce
+    // Un pezzo di vetro liquido Prism Aurora: ombra, sfondo sfocato, velo, sheen ottico, riflesso mouse e doppio bordo prismatico
     void pezzo(ID2D1RenderTarget* rt, const D2D1::Matrix3x2F& M, const D2D1_ROUNDED_RECT& f, bool luceSi, D2D1_POINT_2F luce, float forzaOmbra = 1) const {
         const D2D1_RECT_F& r = f.rect;
         const float rg = f.radiusX, d = dpi;
         if (forzaOmbra > 0) ombra(rt, r, rg, forzaOmbra);
-        // lo sfondo resta fermo sullo schermo mentre il pezzo cresce: il pennello si riporta indietro di M
         if (pVetro && sfW > 0 && sfH > 0) {
             D2D1::Matrix3x2F inv = M;
             if (inv.Invert()) {
@@ -204,26 +219,45 @@ struct Vetro {
                 rt->FillRoundedRectangle(f, pVetro);
             }
         }
-        pen->SetColor(scuro ? D2D1::ColorF(0.08f, 0.086f, 0.125f, velo) : D2D1::ColorF(1, 1, 1, velo));
+        // Velo ossidiana-zaffiro / cristallo perla
+        pen->SetColor(scuro ? D2D1::ColorF(0.042f, 0.060f, 0.108f, velo) : D2D1::ColorF(0.96f, 0.98f, 1.0f, velo));
         rt->FillRoundedRectangle(f, pen);
+        // Sheen ottico verticale (curvatura della lente)
+        if (pSheen) {
+            pSheen->SetStartPoint({r.left, r.top});
+            pSheen->SetEndPoint({r.left, r.bottom});
+            rt->FillRoundedRectangle(f, pSheen);
+        }
         if (luceSi) { pLuce->SetCenter(luce); rt->FillRoundedRectangle(f, pLuce); }
-        // bordo di luce, sfumato a 155 gradi come nel disegno
-        const float w = r.right - r.left, h = r.bottom - r.top, sx = 0.4226f, sy = 0.9063f;
+        // Doppio bordo prismatico: filo esterno ciano-viola + micro-bevel speculare interno
+        const float w = r.right - r.left, h = r.bottom - r.top, sx = 0.6157f, sy = 0.7880f;   // 142 deg
         const float mezzo = (std::fabs(w * sx) + std::fabs(h * sy)) / 2, cx = (r.left + r.right) / 2, cy = (r.top + r.bottom) / 2;
         pBordo->SetStartPoint({cx - sx * mezzo, cy - sy * mezzo}); pBordo->SetEndPoint({cx + sx * mezzo, cy + sy * mezzo});
         const float m = 0.6f * d;
-        rt->DrawRoundedRectangle({{r.left + m, r.top + m, r.right - m, r.bottom - m}, std::max(0.0f, rg - m), std::max(0.0f, rg - m)}, pBordo, 1.2f * d);
+        rt->DrawRoundedRectangle({{r.left + m, r.top + m, r.right - m, r.bottom - m}, std::max(0.0f, rg - m), std::max(0.0f, rg - m)}, pBordo, 1.25f * d);
+        const float m2 = 1.65f * d;
+        if (w > 8 * d && h > 8 * d) {
+            pen->SetColor(scuro ? D2D1::ColorF(1, 1, 1, 0.055f) : D2D1::ColorF(1, 1, 1, 0.35f));
+            rt->DrawRoundedRectangle({{r.left + m2, r.top + m2, r.right - m2, r.bottom - m2}, std::max(0.0f, rg - m2), std::max(0.0f, rg - m2)}, pen, 0.75f * d);
+        }
     }
 
-    // pillola blu di vetro: alone, sfumatura dall'alto e filo di luce (a: opacita')
+    // Pillola aurora di vetro liquido: alone ciano-viola, sfumatura diagonale, riflesso superiore e filo di cristallo
     void pillola(ID2D1RenderTarget* rt, const D2D1_ROUNDED_RECT& f, float a) const {
         const float d = dpi;
         const D2D1_RECT_F& r = f.rect;
-        pen->SetColor(D2D1::ColorF(0.04f, 0.52f, 1.0f, 0.16f * a));
-        rt->FillRoundedRectangle({{r.left - 3 * d, r.top - 1 * d, r.right + 3 * d, r.bottom + 5 * d}, f.radiusX + 3 * d, f.radiusY + 3 * d}, pen);
-        pPill->SetStartPoint({0, r.top}); pPill->SetEndPoint({0, r.bottom}); pPill->SetOpacity(a);
+        // Alone luminoso esterno
+        pen->SetColor(scuro ? D2D1::ColorF(0.14f, 0.76f, 0.98f, 0.20f * a) : D2D1::ColorF(0.05f, 0.50f, 0.95f, 0.16f * a));
+        rt->FillRoundedRectangle({{r.left - 3.5f * d, r.top - 1.5f * d, r.right + 3.5f * d, r.bottom + 5 * d}, f.radiusX + 3.5f * d, f.radiusY + 3.5f * d}, pen);
+        // Corpo sfumato diagonale ciano -> aurora viola
+        pPill->SetStartPoint({r.left, r.top}); pPill->SetEndPoint({r.right, r.bottom}); pPill->SetOpacity(a);
         rt->FillRoundedRectangle(f, pPill);
-        pen->SetColor(D2D1::ColorF(1, 1, 1, 0.30f * a));
+        // Riflesso cristallino lungo il bordo superiore interno
+        const float inset = std::min(f.radiusX * 0.7f, (r.right - r.left) * 0.22f);
+        pen->SetColor(D2D1::ColorF(1, 1, 1, 0.42f * a));
+        rt->DrawLine({r.left + inset, r.top + 1.0f * d}, {r.right - inset, r.top + 1.0f * d}, pen, 1.0f * d);
+        // Bordo sottile di luce
+        pen->SetColor(D2D1::ColorF(0.85f, 0.96f, 1.0f, 0.36f * a));
         rt->DrawRoundedRectangle({{r.left + 0.5f, r.top + 0.5f, r.right - 0.5f, r.bottom - 0.5f},
                                   std::max(0.0f, f.radiusX - 0.5f), std::max(0.0f, f.radiusY - 0.5f)}, pen, 1.0f);
     }
@@ -241,7 +275,6 @@ struct Tela {
         if (dib) { DeleteObject(dib); dib = nullptr; }
         w = h = 0;
     }
-    // (rifatta solo se cambia la misura; il render target resta, si rilega alla DIB nuova)
     bool misura(ID2D1Factory* f, int nw, int nh) {
         if (nw <= 0 || nh <= 0 || nw > 16384 || nh > 16384) return false;
         if (dc && dib && rt && nw == w && nh == h) return true;
@@ -249,7 +282,7 @@ struct Tela {
             const D2D1_RENDER_TARGET_PROPERTIES p = D2D1::RenderTargetProperties(D2D1_RENDER_TARGET_TYPE_DEFAULT,
                                                         D2D1::PixelFormat(DXGI_FORMAT_B8G8R8A8_UNORM, D2D1_ALPHA_MODE_PREMULTIPLIED), 96, 96);
             f->CreateDCRenderTarget(&p, &rt);
-            if (rt) rt->SetTextAntialiasMode(D2D1_TEXT_ANTIALIAS_MODE_GRAYSCALE);   // (pixel trasparenti: niente ClearType)
+            if (rt) rt->SetTextAntialiasMode(D2D1_TEXT_ANTIALIAS_MODE_GRAYSCALE);
         }
         if (!rt) return false;
         if (!dc) dc = CreateCompatibleDC(nullptr);
@@ -265,13 +298,10 @@ struct Tela {
         if (dib) DeleteObject(dib);
         dib = nuova;
         const RECT tutto{0, 0, nw, nh};
-        // (la misura si ricorda solo se il legame riesce: altrimenti la prossima volta, con la stessa misura, non si
-        // riproverebbe)
         if (FAILED(rt->BindDC(dc, &tutto))) { w = h = 0; return false; }
         w = nw; h = nh;
         return true;
     }
-    // sullo schermo in (x, y) con opacita' alfa (0..255)
     void mostra(HWND fin, int x, int y, BYTE alfa) const {
         BLENDFUNCTION bf{AC_SRC_OVER, 0, alfa, AC_SRC_ALPHA};
         POINT dove{x, y}, zero{0, 0};
