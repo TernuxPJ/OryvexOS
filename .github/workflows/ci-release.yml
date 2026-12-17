@@ -1,0 +1,277 @@
+name: OryvexOS CI/CD Build, Debug & Auto-Release
+
+on:
+  push:
+    branches:
+      - main
+      - master
+  pull_request:
+    branches:
+      - main
+      - master
+  workflow_dispatch:
+    inputs:
+      release_version:
+        description: "Optional explicit tag (e.g. v2.0.0). Leave empty to auto-increment patch version."
+        required: false
+        default: ""
+      build_debug:
+        description: "Also compile and upload OryvexOS-debug.exe with full symbols & logs"
+        required: false
+        type: boolean
+        default: true
+
+permissions:
+  contents: write
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  APP_NAME: OryvexOS
+  LOG_DIR: ci_logs
+
+jobs:
+  build-and-release:
+    name: Build, Debug & Release (Windows UCRT64)
+    runs-on: windows-latest
+    timeout-minutes: 25
+
+    steps:
+      - name: Checkout repository (full history for auto-tagging)
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Initialize CI Diagnostics & Log Directory
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force -Path "$env:LOG_DIR" | Out-Null
+          $sysInfo = @(
+            "Timestamp (UTC): $(Get-Date -Format 'yyyy-MM-dd HH:mm:ssZ')"
+            "Runner OS: $([System.Environment]::OSVersion.VersionString)"
+            "Git SHA: $env:GITHUB_SHA"
+            "Git Ref: $env:GITHUB_REF"
+            "Event: $env:GITHUB_EVENT_NAME"
+            "CPU Cores: $env:NUMBER_OF_PROCESSORS"
+          )
+          $sysInfo | Tee-Object -FilePath "$env:LOG_DIR/00-environment.log"
+
+      - name: Pre-Flight Repository & Asset Integrity Check
+        shell: pwsh
+        run: |
+          $required = @("src/oryvexos.cpp", "src/oryvex_design.h", "resources/icona.rc", "resources/icona.ico", "resources/sfondi/colline.jpg", "assets/logo.png", "assets/banner.png", "build.ps1")
+          $missing = $required | Where-Object { -not (Test-Path $_) }
+          if ($missing.Count -gt 0) {
+            throw "Missing required files: $($missing -join ', ')"
+          }
+
+          $gifs = Get-ChildItem -Recurse -Filter "*.gif" -ErrorAction SilentlyContinue
+          if ($gifs.Count -gt 0) {
+            throw "Unexpected GIF files found: $($gifs.FullName -join ', ')"
+          }
+
+          $legacyHits = Select-String -Path "src/*.cpp","src/*.h" -Pattern "fluidwin" -CaseSensitive:$false -ErrorAction SilentlyContinue
+          "Legacy FluidWin matches in C++ sources: $($legacyHits.Count)" | Tee-Object -FilePath "$env:LOG_DIR/01-preflight.log"
+          if ($legacyHits.Count -gt 0) {
+            $legacyHits | Out-File -Append "$env:LOG_DIR/01-preflight.log"
+            throw "Found leftover FluidWin references in C++ source files!"
+          }
+          "Pre-flight checks passed cleanly." | Tee-Object -Append "$env:LOG_DIR/01-preflight.log"
+
+      - name: Setup MSYS2 UCRT64 Toolchain
+        uses: msys2/setup-msys2@v2
+        with:
+          msystem: UCRT64
+          update: false
+          install: >-
+            mingw-w64-ucrt-x86_64-gcc
+            mingw-w64-ucrt-x86_64-binutils
+
+      - name: Log Toolchain Versions
+        shell: msys2 {0}
+        run: |
+          {
+            echo "=== g++ --version ==="
+            g++ --version
+            echo "=== windres --version ==="
+            windres --version
+            echo "=== objdump --version ==="
+            objdump --version
+          } 2>&1 | tee "$LOG_DIR/02-toolchain.log"
+
+      - name: Compile Windows Resource File (icona.rc -> icona.o)
+        shell: msys2 {0}
+        run: |
+          set -o pipefail
+          mkdir -p build
+          windres -v -I resources resources/icona.rc -O coff -o build/icona.o 2>&1 | tee "$LOG_DIR/03-windres.log"
+
+      - name: Build OryvexOS Release Binary (Optimized -O2)
+        shell: msys2 {0}
+        run: |
+          set -o pipefail
+          START_TS=$(date +%s)
+          g++ -O2 -std=gnu++20 -Wall -Wextra -Wno-unused-parameter -municode -mwindows \
+            -Isrc src/oryvexos.cpp build/icona.o -o OryvexOS.exe \
+            -ld3d11 -ldxgi -ldcomp -ld3dcompiler -ld2d1 -ldwrite -ldwmapi \
+            -luser32 -lgdi32 -lshell32 -lole32 -loleaut32 -lversion \
+            -lpropsys -luuid -liphlpapi -lwindowscodecs -lruntimeobject \
+            -lpowrprof -lshlwapi -lshcore -lsetupapi -lwinmm -ldxva2 \
+            -lwinhttp -lcomdlg32 -lbcrypt -static \
+            2>&1 | tee "$LOG_DIR/04-build-release.log"
+          END_TS=$(date +%s)
+          echo "Release build succeeded in $((END_TS - START_TS))s" | tee -a "$LOG_DIR/04-build-release.log"
+          ls -lh OryvexOS.exe | tee -a "$LOG_DIR/04-build-release.log"
+
+      - name: Build OryvexOS Debug Binary (Symbols + Diagnostics)
+        if: ${{ github.event_name != 'workflow_dispatch' || inputs.build_debug }}
+        shell: msys2 {0}
+        run: |
+          set -o pipefail
+          START_TS=$(date +%s)
+          g++ -O0 -g -DORYVEXOS_PROVE -std=gnu++20 -Wall -municode -mwindows \
+            -Isrc src/oryvexos.cpp build/icona.o -o OryvexOS-debug.exe \
+            -ld3d11 -ldxgi -ldcomp -ld3dcompiler -ld2d1 -ldwrite -ldwmapi \
+            -luser32 -lgdi32 -lshell32 -lole32 -loleaut32 -lversion \
+            -lpropsys -luuid -liphlpapi -lwindowscodecs -lruntimeobject \
+            -lpowrprof -lshlwapi -lshcore -lsetupapi -lwinmm -ldxva2 \
+            -lwinhttp -lcomdlg32 -lbcrypt -static \
+            2>&1 | tee "$LOG_DIR/05-build-debug.log"
+          END_TS=$(date +%s)
+          echo "Debug build succeeded in $((END_TS - START_TS))s" | tee -a "$LOG_DIR/05-build-debug.log"
+          ls -lh OryvexOS-debug.exe | tee -a "$LOG_DIR/05-build-debug.log"
+
+      - name: Inspect PE Binary Headers, Imports & Version Metadata
+        shell: msys2 {0}
+        run: |
+          {
+            echo "=== PE File Info ==="
+            file OryvexOS.exe || true
+            echo "=== Imported DLLs (Release) ==="
+            objdump -p OryvexOS.exe | grep "DLL Name:" || true
+            echo "=== Compiler Warnings Summary ==="
+            grep -c "warning:" "$LOG_DIR/04-build-release.log" || true
+          } 2>&1 | tee "$LOG_DIR/06-binary-diagnostics.log"
+
+      - name: Compute Next Semantic Version Tag
+        id: version
+        shell: pwsh
+        run: |
+          $explicit = "${{ github.event.inputs.release_version }}".Trim()
+          if ($explicit) {
+            $nextTag = if ($explicit.StartsWith("v")) { $explicit } else { "v$explicit" }
+          } else {
+            $tags = git tag -l "v*" --sort=-v:refname
+            if ($tags -and $tags.Count -gt 0) {
+              $latest = ($tags | Select-Object -First 1).Trim()
+              if ($latest -match '^v(\d+)\.(\d+)\.(\d+)$') {
+                $nextTag = "v$($Matches[1]).$($Matches[2]).$([int]$Matches[3] + 1)"
+              } else {
+                $nextTag = "v2.0.0"
+              }
+            } else {
+              $nextTag = "v2.0.0"
+            }
+          }
+          "tag=$nextTag" | Out-File -FilePath $env:GITHUB_OUTPUT -Append
+          "Computed release tag: $nextTag" | Tee-Object -FilePath "$env:LOG_DIR/07-version.log"
+
+      - name: Package Portable Archive & SHA-256 Checksums
+        shell: pwsh
+        run: |
+          $tag = "${{ steps.version.outputs.tag }}"
+          $stage = "dist/OryvexOS-$tag"
+          New-Item -ItemType Directory -Force -Path "$stage/assets" | Out-Null
+          Copy-Item "OryvexOS.exe" "$stage/OryvexOS.exe"
+          Copy-Item "README.md" "$stage/README.md"
+          Copy-Item "LICENSE" "$stage/LICENSE"
+          Copy-Item "assets/logo.png" "$stage/assets/logo.png"
+
+          $zipName = "OryvexOS-$tag-win64-portable.zip"
+          Compress-Archive -Path "$stage/*" -DestinationPath "dist/$zipName" -Force
+
+          $exeHash = (Get-FileHash "OryvexOS.exe" -Algorithm SHA256).Hash.ToLower()
+          $zipHash = (Get-FileHash "dist/$zipName" -Algorithm SHA256).Hash.ToLower()
+          @(
+            "$exeHash  OryvexOS.exe"
+            "$zipHash  $zipName"
+          ) | Out-File -FilePath "dist/SHA256SUMS.txt" -Encoding ascii
+
+          Get-Content "dist/SHA256SUMS.txt" | Tee-Object -FilePath "$env:LOG_DIR/08-checksums.log"
+
+      - name: Write GitHub Actions Job Summary
+        if: always()
+        shell: pwsh
+        run: |
+          $tag = "${{ steps.version.outputs.tag }}"
+          $summary = @(
+            "## OryvexOS CI/CD Build Summary"
+            "- **Tag:** \`$tag\`"
+            "- **Commit:** \`$env:GITHUB_SHA\`"
+            "- **Event:** \`$env:GITHUB_EVENT_NAME\`"
+          )
+          if (Test-Path "OryvexOS.exe") {
+            $sizeMB = [math]::Round((Get-Item "OryvexOS.exe").Length / 1MB, 2)
+            $summary += "- **Release Binary:** \`OryvexOS.exe\` ($sizeMB MB)"
+          }
+          if (Test-Path "OryvexOS-debug.exe") {
+            $dbgMB = [math]::Round((Get-Item "OryvexOS-debug.exe").Length / 1MB, 2)
+            $summary += "- **Debug Binary:** \`OryvexOS-debug.exe\` ($dbgMB MB)"
+          }
+          if (Test-Path "dist/SHA256SUMS.txt") {
+            $summary += ""
+            $summary += "### SHA-256 Checksums"
+            $summary += '```'
+            $summary += (Get-Content "dist/SHA256SUMS.txt")
+            $summary += '```'
+          }
+          $summary | Out-File -FilePath $env:GITHUB_STEP_SUMMARY -Append
+
+      - name: Upload CI Logs & Debug Artifacts (Always)
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: oryvexos-logs-and-debug-${{ github.run_number }}
+          retention-days: 14
+          path: |
+            ci_logs/**
+            OryvexOS-debug.exe
+            dist/SHA256SUMS.txt
+          if-no-files-found: warn
+
+      - name: Auto-Tag & Create GitHub Release (Main Branch / Manual Dispatch)
+        if: ${{ (github.event_name == 'push' && (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/master')) || github.event_name == 'workflow_dispatch' }}
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        shell: pwsh
+        run: |
+          $tag = "${{ steps.version.outputs.tag }}"
+          git config user.name "oryvexofficial"
+          git config user.email "oryvex_official@proton.me"
+
+          $existing = git tag -l $tag
+          if (-not $existing) {
+            git tag -a $tag -m "Release OryvexOS $tag"
+            git push origin $tag
+          }
+
+          $zipPath = "dist/OryvexOS-$tag-win64-portable.zip"
+          $notes = @(
+            "## OryvexOS $tag"
+            ""
+            "Portable, zero-admin modern desktop shell for Windows 11."
+            ""
+            "### Verification (SHA-256)"
+            '```'
+            (Get-Content "dist/SHA256SUMS.txt")
+            '```'
+          ) -join "`n"
+
+          if (gh release view $tag 2>$null) {
+            gh release upload $tag $zipPath "OryvexOS.exe" "dist/SHA256SUMS.txt" --clobber
+            gh release edit $tag --title "OryvexOS $tag" --notes $notes --latest
+          } else {
+            gh release create $tag $zipPath "OryvexOS.exe" "dist/SHA256SUMS.txt" --title "OryvexOS $tag" --notes $notes --latest
+          }

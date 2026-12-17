@@ -1,12 +1,16 @@
 <div align="center">
 
-<img src="assets/logo.png" width="136" height="136" alt="OryvexOS Logo" />
+<img src="assets/banner.png" alt="OryvexOS Banner" width="100%" />
+
+<br />
+
+<img src="assets/logo.png" width="112" height="112" alt="OryvexOS Logo" />
 
 # OryvexOS
 
 **A fluid, glassmorphic desktop shell for Windows 11 — portable, native C++20, zero system modifications.**
 
-[![CI/CD Build & Release](https://img.shields.io/github/actions/workflow/status/oryvexofficial/OryvexOS/ci-release.yml?style=for-the-badge&logo=githubactions&label=CI%2FCD&color=38BDF8)](../../actions/workflows/ci-release.yml)
+[![CI/CD Build & Release](https://img.shields.io/github/actions/workflow/status/TernuxPJ/OryvexOS/ci-release.yml?style=for-the-badge&logo=githubactions&label=CI%2FCD&color=38BDF8)](../../actions/workflows/ci-release.yml)
 [![Platform](https://img.shields.io/badge/Windows%2011-x64-0284C7?style=for-the-badge&logo=windows11&logoColor=white)](#installation--portable-usage)
 [![Language](https://img.shields.io/badge/C%2B%2B20-DirectX%2011%20%2F%20D2D1-6366F1?style=for-the-badge&logo=cplusplus&logoColor=white)](#architecture--tech-stack)
 [![License](https://img.shields.io/badge/License-MIT-0EA5E9?style=for-the-badge)](LICENSE)
@@ -42,7 +46,7 @@ Quit OryvexOS (or press the emergency exit hotkey) at any time and your original
 - Integrated **Per-App Volume Mixer** and **Clipboard History**.
 
 ### Physics-Driven Motion & Window Effects
-- Unified **OryvexOS Motion Engine** (`oryvex_design.h`) with normalized spring curves, snappy Apple-grade ease-out enter (`in`) transitions, crisp accelerated ease-in exit (`out`) dismissals, and mid-flight interruptibility.
+- Unified **OryvexOS Motion Engine** (`src/oryvex_design.h`) with normalized spring curves, snappy Apple-grade ease-out enter (`in`) transitions, crisp accelerated ease-in exit (`out`) dismissals, and mid-flight interruptibility.
 - Monitor-synchronized 60–240 Hz frame pacing (`ritmo.h` + `vetro::Battito`) so mixed-refresh multi-monitor setups stay silky smooth.
 - **Genie** minimize/restore into the Dock, bouncy open/close transitions, and live-content jelly drag physics.
 
@@ -128,10 +132,26 @@ OryvexOS stores all user preferences cleanly in user space (no admin access need
 
 ---
 
+## Project Structure
+
+```text
+OryvexOS/
+├── .github/workflows/ci-release.yml   # Automated Windows UCRT64 CI/CD & Releases
+├── src/                               # Native C++20 runtime (oryvexos.cpp + modular headers)
+├── resources/                         # Win32 resources (icona.rc, icons, 4K wallpapers in sfondi/)
+├── assets/                            # Branding assets (banner.png, logo.png, logo-256.png, oryvexos.ico)
+├── build.ps1                          # Primary MSYS2 UCRT64 build script
+├── compila.ps1                        # Compatibility wrapper for build.ps1
+├── LICENSE                            # MIT License
+└── README.md
+```
+
+---
+
 ## Architecture & Tech Stack
 
-- **Core Runtime (`oryvexos.cpp`):** Native Win32 event loop, low-level keyboard/mouse hooks on dedicated threads, WinEvent window lifecycle tracker, and crash-safe guardian watchdog process.
-- **Design & Motion Engine (`oryvex_design.h`, `ritmo.h`, `vetro.h`, `liquido.h`):** Unified dark/light glassmorphism tokens, 1px specular rim lighting, normalized spring curves, interruptible `Spring1D` physics, and per-monitor DXGI/high-resolution waitable timer vblank pacing.
+- **Core Runtime (`src/oryvexos.cpp`):** Native Win32 event loop, low-level keyboard/mouse hooks on dedicated threads, WinEvent window lifecycle tracker, and crash-safe guardian watchdog process.
+- **Design & Motion Engine (`src/oryvex_design.h`, `src/ritmo.h`, `src/vetro.h`, `src/liquido.h`):** Unified dark/light glassmorphism tokens, 1px specular rim lighting, normalized spring curves, interruptible `Spring1D` physics, and per-monitor DXGI/high-resolution waitable timer vblank pacing.
 - **Graphics Stack:** Direct3D 11, DXGI, DirectComposition, Direct2D, DirectWrite, DWM Acrylic/Backdrop APIs, and Windows Graphics Capture (`viva.h`).
 - **CI/CD Automation (`.github/workflows/ci-release.yml`):** Automated Windows UCRT64 release & debug builds, pre-flight integrity checks, PE import & warning diagnostics, uploaded debug/log artifacts, SHA-256 checksums, automatic semantic git tagging, and GitHub Release publishing.
 
