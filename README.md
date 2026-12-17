@@ -1,10 +1,6 @@
 <div align="center">
 
-<img src="assets/banner.png" alt="OryvexOS Banner" width="100%" />
-
-<br />
-
-<img src="assets/logo.png" width="112" height="112" alt="OryvexOS Logo" />
+<img src="assets/logo.png" width="136" height="136" alt="OryvexOS Logo" />
 
 # OryvexOS
 
@@ -139,7 +135,7 @@ OryvexOS/
 ├── .github/workflows/ci-release.yml   # Automated Windows UCRT64 CI/CD & Releases
 ├── src/                               # Native C++20 runtime (oryvexos.cpp + modular headers)
 ├── resources/                         # Win32 resources (icona.rc, icons, 4K wallpapers in sfondi/)
-├── assets/                            # Branding assets (banner.png, logo.png, logo-256.png, oryvexos.ico)
+├── assets/                            # Branding assets (logo.png, logo-256.png, oryvexos.ico)
 ├── build.ps1                          # Primary MSYS2 UCRT64 build script
 ├── compila.ps1                        # Compatibility wrapper for build.ps1
 ├── LICENSE                            # MIT License
