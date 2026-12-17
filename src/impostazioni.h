@@ -559,8 +559,6 @@ private:
          L"Live while you move them. Off: less video memory", &Valori::diretta, S_ANIMAZIONI},
         {L"Avvia con Windows", L"Start with Windows",
          L"OryvexOS si apre da solo quando accedi", L"OryvexOS opens by itself when you sign in", &Valori::avvio, S_GENERALE},
-        {L"Cerca aggiornamenti", L"Check for updates",
-         L"All'avvio chiede a GitHub se c'è una versione nuova", L"At startup it asks GitHub for a new version", &Valori::aggiornamenti, S_GENERALE},
         {L"Riduzione a icona animata", L"Animated minimize",
          L"Le finestre entrano nel dock ed escono da lì", L"Windows go into the dock and come back out of it", &Valori::genio, S_ANIMAZIONI},
         {L"Animazione di apertura", L"Open animation",
@@ -1367,7 +1365,7 @@ private:
                 }
                 y += rs.bottom - rs.top + 6 * d;
             }
-            riga(L"OryvexOS" + (ver.empty() ? std::wstring() : L" " + ver), testi::t(L"Windows reimmaginato · github.com/oryvexofficial/OryvexOS", L"Windows reimagined · github.com/oryvexofficial/OryvexOS"));
+            riga(L"OryvexOS" + (ver.empty() ? std::wstring() : L" " + ver), testi::t(L"Windows reimmaginato · github.com/TernuxPJ/OryvexOS", L"Windows reimagined · github.com/TernuxPJ/OryvexOS"));
             // diagnostica: versione, Windows, schermi, scheda video, impostazioni (niente dati personali), per chi
             // segnala un problema; il pulsante "Copia" a destra
             {

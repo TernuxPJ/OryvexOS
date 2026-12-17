@@ -5603,7 +5603,7 @@ int WINAPI wWinMain(HINSTANCE inst, HINSTANCE, PWSTR, int) {
     gAggProva = gLog && !versioneFinta.empty();
     gAggVersione = gAggProva ? versioneFinta : aggiorna::dettagli::versioneDi(aggiorna::dettagli::exeInUso());
     gAggAvviso.scarica = scaricaAggiornamento;
-    SetTimer(gMessaggi, 21, 15000, nullptr);
+    // Auto-update notice disabled
 
     if (gDockOk) {
         gLauncherTasto = !schermoInteroAttivo();

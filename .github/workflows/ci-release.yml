@@ -12,7 +12,7 @@ on:
   workflow_dispatch:
     inputs:
       release_version:
-        description: "Optional explicit tag (e.g. v2.0.0). Leave empty to auto-increment patch version."
+        description: "Optional explicit tag (e.g. v2.1.0). Leave empty to auto-increment patch version."
         required: false
         default: ""
       build_debug:
@@ -58,6 +58,41 @@ jobs:
           )
           $sysInfo | Tee-Object -FilePath "$env:LOG_DIR/00-environment.log"
 
+      - name: Compute Next Semantic Version Tag (Before Resource Compile)
+        id: version
+        shell: pwsh
+        run: |
+          $explicit = "${{ github.event.inputs.release_version }}".Trim()
+          if ($explicit) {
+            $nextTag = if ($explicit.StartsWith("v")) { $explicit } else { "v$explicit" }
+          } else {
+            $tags = git tag -l "v*" --sort=-v:refname
+            if ($tags -and $tags.Count -gt 0) {
+              $latest = ($tags | Select-Object -First 1).Trim()
+              if ($latest -match '^v(\d+)\.(\d+)\.(\d+)$') {
+                $nextTag = "v$($Matches[1]).$($Matches[2]).$([int]$Matches[3] + 1)"
+              } else {
+                $nextTag = "v2.0.0"
+              }
+            } else {
+              $nextTag = "v2.0.0"
+            }
+          }
+          $verStr = $nextTag.TrimStart('v')
+          if ($verStr -notmatch '^(\d+)\.(\d+)\.(\d+)$') {
+            throw "Invalid semantic version tag: $nextTag (expected vMAJOR.MINOR.PATCH)"
+          }
+          $major = $Matches[1]
+          $minor = $Matches[2]
+          $patch = $Matches[3]
+
+          "tag=$nextTag" | Out-File -FilePath $env:GITHUB_OUTPUT -Append
+          "ver=$verStr" | Out-File -FilePath $env:GITHUB_OUTPUT -Append
+          "major=$major" | Out-File -FilePath $env:GITHUB_OUTPUT -Append
+          "minor=$minor" | Out-File -FilePath $env:GITHUB_OUTPUT -Append
+          "patch=$patch" | Out-File -FilePath $env:GITHUB_OUTPUT -Append
+          "Computed release tag: $nextTag (PE Version: $verStr -> $major,$minor,$patch,0)" | Tee-Object -FilePath "$env:LOG_DIR/00-version.log"
+
       - name: Pre-Flight Repository & Asset Integrity Check
         shell: pwsh
         run: |
@@ -101,12 +136,21 @@ jobs:
             objdump --version
           } 2>&1 | tee "$LOG_DIR/02-toolchain.log"
 
-      - name: Compile Windows Resource File (icona.rc -> icona.o)
+      - name: Compile Windows Resource File (icona.rc -> icona.o with Synced Version)
         shell: msys2 {0}
+        env:
+          VER_MAJOR: ${{ steps.version.outputs.major }}
+          VER_MINOR: ${{ steps.version.outputs.minor }}
+          VER_PATCH: ${{ steps.version.outputs.patch }}
         run: |
           set -o pipefail
           mkdir -p build
-          windres -v -I resources resources/icona.rc -O coff -o build/icona.o 2>&1 | tee "$LOG_DIR/03-windres.log"
+          windres -v \
+            -DORYVEX_VER_MAJOR="${VER_MAJOR}" \
+            -DORYVEX_VER_MINOR="${VER_MINOR}" \
+            -DORYVEX_VER_PATCH="${VER_PATCH}" \
+            -I resources resources/icona.rc -O coff -o build/icona.o \
+            2>&1 | tee "$LOG_DIR/03-windres.log"
 
       - name: Build OryvexOS Release Binary (Optimized -O2)
         shell: msys2 {0}
@@ -143,6 +187,19 @@ jobs:
           echo "Debug build succeeded in $((END_TS - START_TS))s" | tee -a "$LOG_DIR/05-build-debug.log"
           ls -lh OryvexOS-debug.exe | tee -a "$LOG_DIR/05-build-debug.log"
 
+      - name: Verify Embedded PE Version Matches Release Tag
+        shell: pwsh
+        run: |
+          $expected = "${{ steps.version.outputs.ver }}"
+          $vi = (Get-Item "OryvexOS.exe").VersionInfo
+          $actualNum = "$($vi.FileMajorPart).$($vi.FileMinorPart).$($vi.FileBuildPart)"
+          $actualStr = $vi.ProductVersion.Trim()
+          "Embedded PE FileVersion: $actualNum | ProductVersion: $actualStr | Expected: $expected" | Tee-Object -FilePath "$env:LOG_DIR/06-version-verify.log"
+          if ($actualNum -ne $expected -or $actualStr -ne $expected) {
+            throw "Version mismatch! Binary reports $actualNum / '$actualStr', expected '$expected'"
+          }
+          "PE version parity verified 100%." | Tee-Object -Append "$env:LOG_DIR/06-version-verify.log"
+
       - name: Inspect PE Binary Headers, Imports & Version Metadata
         shell: msys2 {0}
         run: |
@@ -153,30 +210,7 @@ jobs:
             objdump -p OryvexOS.exe | grep "DLL Name:" || true
             echo "=== Compiler Warnings Summary ==="
             grep -c "warning:" "$LOG_DIR/04-build-release.log" || true
-          } 2>&1 | tee "$LOG_DIR/06-binary-diagnostics.log"
-
-      - name: Compute Next Semantic Version Tag
-        id: version
-        shell: pwsh
-        run: |
-          $explicit = "${{ github.event.inputs.release_version }}".Trim()
-          if ($explicit) {
-            $nextTag = if ($explicit.StartsWith("v")) { $explicit } else { "v$explicit" }
-          } else {
-            $tags = git tag -l "v*" --sort=-v:refname
-            if ($tags -and $tags.Count -gt 0) {
-              $latest = ($tags | Select-Object -First 1).Trim()
-              if ($latest -match '^v(\d+)\.(\d+)\.(\d+)$') {
-                $nextTag = "v$($Matches[1]).$($Matches[2]).$([int]$Matches[3] + 1)"
-              } else {
-                $nextTag = "v2.0.0"
-              }
-            } else {
-              $nextTag = "v2.0.0"
-            }
-          }
-          "tag=$nextTag" | Out-File -FilePath $env:GITHUB_OUTPUT -Append
-          "Computed release tag: $nextTag" | Tee-Object -FilePath "$env:LOG_DIR/07-version.log"
+          } 2>&1 | tee "$LOG_DIR/07-binary-diagnostics.log"
 
       - name: Package Portable Archive & SHA-256 Checksums
         shell: pwsh
@@ -206,9 +240,11 @@ jobs:
         shell: pwsh
         run: |
           $tag = "${{ steps.version.outputs.tag }}"
+          $ver = "${{ steps.version.outputs.ver }}"
           $summary = @(
             "## OryvexOS CI/CD Build Summary"
             "- **Tag:** ``$tag``"
+            "- **App PE Version:** ``$ver``"
             "- **Commit:** ``$env:GITHUB_SHA``"
             "- **Event:** ``$env:GITHUB_EVENT_NAME``"
           )
@@ -258,20 +294,10 @@ jobs:
           }
 
           $zipPath = "dist/OryvexOS-$tag-win64-portable.zip"
-          $notes = @(
-            "## OryvexOS $tag"
-            ""
-            "Portable, zero-admin modern desktop shell for Windows 11."
-            ""
-            "### Verification (SHA-256)"
-            '```'
-            (Get-Content "dist/SHA256SUMS.txt")
-            '```'
-          ) -join "`n"
 
           if (gh release view $tag 2>$null) {
             gh release upload $tag $zipPath "OryvexOS.exe" "dist/SHA256SUMS.txt" --clobber
-            gh release edit $tag --title "OryvexOS $tag" --notes $notes --latest
+            gh release edit $tag --title "OryvexOS $tag" --notes "" --latest
           } else {
-            gh release create $tag $zipPath "OryvexOS.exe" "dist/SHA256SUMS.txt" --title "OryvexOS $tag" --notes $notes --latest
+            gh release create $tag $zipPath "OryvexOS.exe" "dist/SHA256SUMS.txt" --title "OryvexOS $tag" --notes "" --latest
           }
