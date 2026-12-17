@@ -208,17 +208,17 @@ jobs:
           $tag = "${{ steps.version.outputs.tag }}"
           $summary = @(
             "## OryvexOS CI/CD Build Summary"
-            "- **Tag:** \`$tag\`"
-            "- **Commit:** \`$env:GITHUB_SHA\`"
-            "- **Event:** \`$env:GITHUB_EVENT_NAME\`"
+            "- **Tag:** ``$tag``"
+            "- **Commit:** ``$env:GITHUB_SHA``"
+            "- **Event:** ``$env:GITHUB_EVENT_NAME``"
           )
           if (Test-Path "OryvexOS.exe") {
             $sizeMB = [math]::Round((Get-Item "OryvexOS.exe").Length / 1MB, 2)
-            $summary += "- **Release Binary:** \`OryvexOS.exe\` ($sizeMB MB)"
+            $summary += "- **Release Binary:** ``OryvexOS.exe`` ($sizeMB MB)"
           }
           if (Test-Path "OryvexOS-debug.exe") {
             $dbgMB = [math]::Round((Get-Item "OryvexOS-debug.exe").Length / 1MB, 2)
-            $summary += "- **Debug Binary:** \`OryvexOS-debug.exe\` ($dbgMB MB)"
+            $summary += "- **Debug Binary:** ``OryvexOS-debug.exe`` ($dbgMB MB)"
           }
           if (Test-Path "dist/SHA256SUMS.txt") {
             $summary += ""
